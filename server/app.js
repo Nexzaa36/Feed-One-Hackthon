@@ -63,6 +63,9 @@ export function createApp() {
       database: db,
       ai: {
         provider: ai.active_provider,
+        groq_configured: ai.groq_configured,
+        groq_model: ai.groq_model,
+        gemini_enabled: ai.gemini_enabled,
         gemini_configured: ai.gemini_configured,
         offline_fallback_ready: ai.offline_fallback_ready,
       },

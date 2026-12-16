@@ -23,8 +23,8 @@ const COMMON_ALLERGENS = ['dairy', 'gluten', 'peanuts', 'tree nuts', 'soy', 'egg
 function sanitizeUiAiMessage(rawMsg) {
   if (!rawMsg) return '';
   const text = String(rawMsg);
-  if (/PERMISSION_DENIED|CONSUMER_SUSPENDED|403|"error"\s*:|projects\/\d+/i.test(text)) {
-    return 'Gemini is temporarily unavailable. RescueIQ Offline Smart Extraction is active.';
+  if (/PERMISSION_DENIED|CONSUMER_SUSPENDED|invalid_api_key|gsk_|401|403|"error"\s*:|projects\/\d+/i.test(text)) {
+    return 'AI provider is temporarily unavailable. RescueIQ Offline Smart Extraction is active.';
   }
   return text.length > 240 ? `${text.slice(0, 220)}...` : text;
 }
@@ -200,14 +200,16 @@ export default function AIInput({ onPublished }) {
           {aiHealth && (
             <span
               className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                aiHealth.gemini_configured
+                aiHealth.groq_configured || aiHealth.gemini_configured
                   ? 'bg-[#DCFCE7] text-[#102A1C]'
                   : 'bg-[#FEF3C7] text-[#92400E]'
               }`}
             >
-              {aiHealth.gemini_configured
-                ? `Gemini Ready (${aiHealth.gemini_model})`
-                : 'Offline Smart Extraction Ready'}
+              {aiHealth.groq_configured
+                ? `Groq AI Ready (${aiHealth.groq_model})`
+                : aiHealth.gemini_configured
+                  ? `Gemini Ready (${aiHealth.gemini_model})`
+                  : 'Offline Smart Extraction Ready'}
             </span>
           )}
           <label className="inline-flex items-center gap-2 rounded-xl border border-emerald-950/10 bg-[#F8FAF5] px-3 py-2 text-xs font-medium text-[#102A1C] cursor-pointer select-none">
@@ -299,7 +301,11 @@ export default function AIInput({ onPublished }) {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-950/10 pb-3">
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-[#102A1C]">Confirm Extracted Listing</span>
-              {extractionMeta?.source === 'Gemini AI' ? (
+              {extractionMeta?.source === 'Groq AI' ? (
+                <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                  Groq AI{extractionMeta.model ? ` (${extractionMeta.model})` : ''}
+                </span>
+              ) : extractionMeta?.source === 'Gemini AI' ? (
                 <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
                   Gemini AI{extractionMeta.model ? ` (${extractionMeta.model})` : ''}
                 </span>

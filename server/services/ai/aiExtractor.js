@@ -2,6 +2,7 @@ import { env } from '../../config/env.js';
 import {
   ExtractionZodSchema,
   createGeminiProvider,
+  createGroqProvider,
   createOllamaProvider,
   extractWithOfflineDictionary,
   getKolkataNowParts,
@@ -60,7 +61,8 @@ function sanitizeValidatedPayload(validated, sourceMessage, referenceDate = new 
 
 function sanitizeDiagnosticText(raw) {
   return String(raw || 'Unknown error')
-    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/gsk_[0-9A-Za-z_-]{6,}/g, '[REDACTED_GROQ_KEY]')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_GEMINI_KEY]')
     .replace(/projects\/\d+/gi, 'projects/[REDACTED]')
     .replace(/\b\d{10,16}\b/g, '[REDACTED_ID]')
     .slice(0, 220);
@@ -70,25 +72,47 @@ function handleAiProviderFailure(err, providerName) {
   const status = err?.status || err?.statusCode || null;
   const rawMsg = String(err?.message || '');
   const isPermissionOrSuspended =
-    status === 403 || /PERMISSION_DENIED|CONSUMER_SUSPENDED|403/i.test(rawMsg);
+    status === 401 ||
+    status === 403 ||
+    /invalid_api_key|PERMISSION_DENIED|CONSUMER_SUSPENDED|401|403/i.test(rawMsg);
   const isTimeout = /timeout|abort/i.test(rawMsg);
   const isQuota = status === 429 || /RESOURCE_EXHAUSTED|quota|rate limit/i.test(rawMsg);
+  const isModelUnavailable = /model_not_found|decommissioned|does not exist|not supported/i.test(rawMsg);
 
   const reasonTag = isPermissionOrSuspended
-    ? 'AUTH_OR_CONSUMER_SUSPENDED (403)'
+    ? `AUTH_OR_SUSPENDED (${status || '401/403'})`
     : isTimeout
       ? 'TIMEOUT'
       : isQuota
         ? 'RATE_OR_QUOTA_LIMIT'
-        : 'PROVIDER_FALLBACK';
+        : isModelUnavailable
+          ? 'MODEL_UNAVAILABLE'
+          : 'PROVIDER_FALLBACK';
 
   if (env.nodeEnv !== 'test') {
     console.warn(`[RescueIQ AI] ${providerName} fallback (${reasonTag}): ${sanitizeDiagnosticText(rawMsg)}`);
   }
 
-  if (isTimeout) return 'Gemini response timed out. RescueIQ Offline Smart Extraction is active.';
-  if (isQuota) return 'Gemini quota limit reached. RescueIQ Offline Smart Extraction is active.';
-  return 'Gemini is temporarily unavailable. RescueIQ Offline Smart Extraction is active.';
+  if (isTimeout) return `${providerName} response timed out. RescueIQ Offline Smart Extraction is active.`;
+  if (isQuota) return `${providerName} rate limit reached. RescueIQ Offline Smart Extraction is active.`;
+  return `${providerName} is temporarily unavailable. RescueIQ Offline Smart Extraction is active.`;
+}
+
+function buildProviderChain(providerOverride) {
+  if (providerOverride) return [providerOverride];
+
+  const groq = createGroqProvider();
+  const gemini = createGeminiProvider();
+  const ollama = createOllamaProvider();
+
+  if (env.aiProvider === 'gemini') {
+    return [gemini, groq];
+  }
+  if (env.aiProvider === 'ollama') {
+    return [ollama, groq];
+  }
+  // Default: Groq -> optional Gemini (disabled unless GEMINI_ENABLED=true)
+  return [groq, gemini];
 }
 
 export async function extractDonationDetails(
@@ -99,11 +123,9 @@ export async function extractDonationDetails(
   if (!trimmed) throw new Error('Donation message is required.');
 
   const nowParts = getKolkataNowParts(referenceDate);
-  const provider =
-    providerOverride ||
-    (env.aiProvider === 'ollama' ? createOllamaProvider() : createGeminiProvider());
+  const candidates = buildProviderChain(providerOverride).filter((p) => p.isConfigured());
 
-  if (forceFallback || !provider.isConfigured()) {
+  if (forceFallback || candidates.length === 0) {
     const offline = extractWithOfflineDictionary(trimmed, referenceDate);
     return {
       ...offline,
@@ -113,48 +135,59 @@ export async function extractDonationDetails(
       model: null,
       warning: forceFallback
         ? 'Offline Smart Extraction mode selected — review all extracted fields before publishing.'
-        : 'Gemini is not configured. RescueIQ Offline Smart Extraction is active.',
+        : 'AI provider is not configured. RescueIQ Offline Smart Extraction is active.',
     };
   }
 
-  try {
-    const rawResult = await provider.extract(trimmed, nowParts);
-    const validated = ExtractionZodSchema.parse(rawResult);
-    const clean = sanitizeValidatedPayload(validated, trimmed, referenceDate);
-    return {
-      ...clean,
-      data: clean,
-      requires_confirmation: true,
-      source: provider.name,
-      model: env.geminiModel || env.ollamaModel || null,
-      warning: null,
-    };
-  } catch (err) {
-    if (!env.aiFallbackEnabled && !providerOverride) {
-      throw new Error('AI extraction is temporarily unavailable.');
+  let lastWarning = null;
+  for (const provider of candidates) {
+    try {
+      const rawResult = await provider.extract(trimmed, nowParts);
+      const validated = ExtractionZodSchema.parse(rawResult);
+      const clean = sanitizeValidatedPayload(validated, trimmed, referenceDate);
+      return {
+        ...clean,
+        data: clean,
+        requires_confirmation: true,
+        source: provider.name,
+        model: provider.model || env.groqModel || env.geminiModel || null,
+        warning: null,
+      };
+    } catch (err) {
+      lastWarning = handleAiProviderFailure(err, provider.name);
+      if (!env.aiFallbackEnabled && !providerOverride) {
+        throw new Error('AI extraction is temporarily unavailable.');
+      }
     }
-    const friendlyWarning = handleAiProviderFailure(err, provider.name);
-    const offline = extractWithOfflineDictionary(trimmed, referenceDate);
-    return {
-      ...offline,
-      data: offline,
-      requires_confirmation: true,
-      source: 'Offline Smart Extraction',
-      model: null,
-      warning: friendlyWarning,
-    };
   }
+
+  const offline = extractWithOfflineDictionary(trimmed, referenceDate);
+  return {
+    ...offline,
+    data: offline,
+    requires_confirmation: true,
+    source: 'Offline Smart Extraction',
+    model: null,
+    warning: lastWarning || 'AI provider is temporarily unavailable. RescueIQ Offline Smart Extraction is active.',
+  };
 }
 
 export function getSanitizedAiHealth() {
+  const groqConfigured = Boolean(env.groqApiKey && env.groqModel);
+  const geminiConfigured = Boolean(env.geminiEnabled && env.geminiApiKey && env.geminiModel);
+  const ollamaConfigured = Boolean(env.ollamaBaseUrl && env.ollamaModel);
+
   return {
     status: 'ok',
     active_provider: env.aiProvider,
-    gemini_configured: Boolean(env.geminiApiKey && env.geminiModel),
-    gemini_model: env.geminiModel || null,
-    ollama_configured: Boolean(env.ollamaBaseUrl && env.ollamaModel),
+    groq_configured: groqConfigured,
+    groq_model: env.groqModel || null,
+    gemini_enabled: env.geminiEnabled,
+    gemini_configured: geminiConfigured,
+    gemini_model: env.geminiEnabled ? env.geminiModel || null : null,
+    ollama_configured: ollamaConfigured,
     timeout_ms: env.aiTimeoutMs,
-    offline_fallback_ready: true,
+    offline_fallback_ready: env.aiFallbackEnabled,
     timezone: 'Asia/Kolkata',
   };
 }

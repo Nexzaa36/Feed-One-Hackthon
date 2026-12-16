@@ -110,9 +110,12 @@ An AI-powered campus surplus food rescue platform built on the **MERN stack** (M
 | `JWT_EXPIRES_IN` | Token lifetime | `1d` |
 | `CLIENT_URL` | Allowed CORS frontend origin(s) | `http://localhost:5173` |
 | `VITE_API_URL` | Frontend API base URL | `/api` |
-| `AI_PROVIDER` | `gemini` or `ollama` | `gemini` |
-| `GEMINI_API_KEY` | Google AI Studio key (backend-only) | `""` |
-| `GEMINI_MODEL` | Stable Gemini Flash model (e.g. `gemini-2.5-flash`) | `""` |
+| `AI_PROVIDER` | Primary AI provider: `groq` (default), `gemini`, or `ollama` | `groq` |
+| `GROQ_API_KEY` | Groq API key from console.groq.com (backend-only) | `""` |
+| `GROQ_MODEL` | Active Groq JSON-capable chat model | `openai/gpt-oss-20b` |
+| `GEMINI_ENABLED` | Enable Gemini as optional secondary fallback (`true`/`false`) | `false` |
+| `GEMINI_API_KEY` | Optional Google AI Studio key (backend-only) | `""` |
+| `GEMINI_MODEL` | Optional Gemini Flash model | `gemini-2.5-flash` |
 | `AI_TIMEOUT_MS` | AI extraction timeout in milliseconds | `8000` |
 | `AI_FALLBACK_ENABLED` | Enable deterministic offline extraction fallback | `true` |
 | `ENABLE_DEMO_SEED` | Seed toggle (kept `false` in production) | `false` |

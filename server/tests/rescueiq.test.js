@@ -96,7 +96,7 @@ async function runTests() {
   assert.equal(failFallback.source, 'Offline Smart Extraction');
   assert.equal(failFallback.food_name, 'Fruit Bowls');
   assert.equal(failFallback.diet_type, 'vegan');
-  assert.equal(failFallback.warning, 'Gemini is temporarily unavailable. RescueIQ Offline Smart Extraction is active.');
+  assert.equal(failFallback.warning, 'Gemini AI is temporarily unavailable. RescueIQ Offline Smart Extraction is active.');
   assert.ok(!/PERMISSION_DENIED|CONSUMER_SUSPENDED|987654321098/.test(failFallback.warning));
   console.log('   PASS');
 
@@ -124,6 +124,53 @@ async function runTests() {
   });
   assert.equal(geminiRes.source, 'Gemini AI');
   assert.equal(geminiRes.allergen_status, 'unverified');
+  console.log('   PASS');
+
+  console.log('7b. Simulated Groq AI provider success & failure fallback...');
+  const validGroqProvider = {
+    name: 'Groq AI',
+    model: 'llama-3.3-70b-versatile',
+    isConfigured: () => true,
+    async extract() {
+      return {
+        food_name: 'Paneer Rice',
+        quantity: 25,
+        diet_type: 'veg',
+        location: 'Seminar Hall',
+        expiry: new Date(refDate.getTime() + 90 * 60000).toISOString(),
+        possible_allergens: ['dairy'],
+        allergen_status: 'verified',
+        missing_fields: [],
+        clarification_questions: [],
+      };
+    },
+  };
+  const groqSuccess = await extractDonationDetails('25 paneer rice at Seminar Hall for 90 mins', {
+    providerOverride: validGroqProvider,
+    referenceDate: refDate,
+  });
+  assert.equal(groqSuccess.source, 'Groq AI');
+  assert.equal(groqSuccess.model, 'llama-3.3-70b-versatile');
+  assert.equal(groqSuccess.allergen_status, 'unverified');
+
+  const failingGroqProvider = {
+    name: 'Groq AI',
+    model: 'llama-3.3-70b-versatile',
+    isConfigured: () => true,
+    async extract() {
+      const err = new Error('401 {"error":{"message":"Invalid API Key gsk_secret123456","code":"invalid_api_key"}}');
+      err.status = 401;
+      throw err;
+    },
+  };
+  const groqFallback = await extractDonationDetails('25 paneer rice at Seminar Hall for 90 mins', {
+    providerOverride: failingGroqProvider,
+    referenceDate: refDate,
+  });
+  assert.equal(groqFallback.source, 'Offline Smart Extraction');
+  assert.equal(groqFallback.food_name, 'Paneer Rice');
+  assert.equal(groqFallback.quantity, 25);
+  assert.ok(!/gsk_|invalid_api_key/i.test(groqFallback.warning));
   console.log('   PASS');
 
   console.log('8. Expired food handling...');
