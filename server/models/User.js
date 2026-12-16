@@ -24,7 +24,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['donor', 'claimer', 'admin'],
+      enum: ['donor', 'claimer', 'delivery_partner', 'admin'],
       required: true,
     },
     organization: {
@@ -38,6 +38,26 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 120,
       default: 'library',
+    },
+    phone: {
+      type: String,
+      trim: true,
+      maxlength: 24,
+      default: '',
+    },
+    phoneVerificationStatus: {
+      type: String,
+      enum: ['unverified', 'verified'],
+      default: 'unverified',
+    },
+    deliveryPartnerApproval: {
+      type: String,
+      enum: ['not_applicable', 'pending', 'approved', 'rejected'],
+      default: 'not_applicable',
+    },
+    contactSharingConsent: {
+      type: Boolean,
+      default: false,
     },
     dietaryPreferences: {
       type: [String],
@@ -66,6 +86,10 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     role: this.role,
     organization: this.organization || '',
     campusLocation: this.campusLocation || 'library',
+    phone: this.phone || '',
+    phoneVerificationStatus: this.phoneVerificationStatus || 'unverified',
+    deliveryPartnerApproval: this.deliveryPartnerApproval || 'not_applicable',
+    contactSharingConsent: Boolean(this.contactSharingConsent),
     dietaryPreferences: this.dietaryPreferences || [],
     allergenRestrictions: this.allergenRestrictions || [],
     isActive: this.isActive,

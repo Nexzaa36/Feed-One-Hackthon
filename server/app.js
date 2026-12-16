@@ -20,6 +20,11 @@ import rescueiqRoutes from './routes/rescueiq.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import eventsRoutes from './routes/events.routes.js';
+import extensionRoutes from './routes/extension.routes.js';
+import uploadRoutes from './routes/upload.routes.js';
+import deliveryRoutes from './routes/delivery.routes.js';
+import orderRoutes from './routes/order.routes.js';
+import { LOCAL_UPLOADS_DIR } from './services/upload.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -82,13 +87,28 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/events', eventsRoutes);
+  app.use('/api/extensions', extensionRoutes);
+  app.use('/api/uploads', uploadRoutes);
+  app.use('/api/delivery', deliveryRoutes);
+  app.use('/api/deliveries', deliveryRoutes);
+  app.use('/api/orders', orderRoutes);
+
+  app.use(
+    '/uploads',
+    express.static(LOCAL_UPLOADS_DIR, {
+      maxAge: '7d',
+      setHeaders(res) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
+    })
+  );
 
   app.use('/api', notFoundHandler);
 
   const distPath = path.resolve(__dirname, '../dist');
   if (fs.existsSync(distPath)) {
     app.use(express.static(distPath));
-    app.get(/^(?!\/api).*/, (_req, res) => {
+    app.get(/^(?!\/(?:api|uploads|socket\.io)).*/, (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

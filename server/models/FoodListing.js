@@ -1,5 +1,19 @@
 import mongoose from 'mongoose';
 
+const foodImageSchema = new mongoose.Schema(
+  {
+    imageUrl: { type: String, required: true, trim: true },
+    storagePublicId: { type: String, required: true, trim: true },
+    uploadedAt: { type: Date, default: Date.now },
+    captureSource: { type: String, enum: ['camera', 'gallery'], required: true },
+    captureTimestamp: { type: Date, default: null },
+    width: { type: Number, default: null },
+    height: { type: Number, default: null },
+    sizeBytes: { type: Number, default: null },
+  },
+  { _id: false }
+);
+
 const foodListingSchema = new mongoose.Schema(
   {
     donorId: {
@@ -75,6 +89,31 @@ const foodListingSchema = new mongoose.Schema(
       enum: ['verified', 'unverified', 'unknown'],
       default: 'unknown',
     },
+    images: {
+      type: [foodImageSchema],
+      default: [],
+      validate: {
+        validator: (arr) => arr.length <= 3,
+        message: 'A maximum of 3 food photos is allowed per listing.',
+      },
+    },
+    pickupInstructions: {
+      type: String,
+      trim: true,
+      maxlength: 400,
+      default: '',
+    },
+    storageHandlingNotes: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
+    donorContactPreference: {
+      type: String,
+      enum: ['in_app_only', 'phone_on_reservation'],
+      default: 'phone_on_reservation',
+    },
     status: {
       type: String,
       enum: ['active', 'sold_out', 'expired', 'cancelled'],
@@ -83,7 +122,7 @@ const foodListingSchema = new mongoose.Schema(
     },
     aiSource: {
       type: String,
-      enum: ['Gemini AI', 'Offline Smart Extraction', 'Manual', 'Ollama Local AI'],
+      enum: ['Groq AI', 'Gemini AI', 'Offline Smart Extraction', 'Manual', 'Ollama Local AI'],
       default: 'Manual',
     },
     donorConfirmed: {

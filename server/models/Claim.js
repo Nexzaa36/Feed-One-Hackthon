@@ -1,5 +1,16 @@
 import mongoose from 'mongoose';
 
+const trackingEventSchema = new mongoose.Schema(
+  {
+    event: { type: String, required: true, trim: true },
+    label: { type: String, required: true, trim: true },
+    timestamp: { type: Date, default: Date.now },
+    actorRole: { type: String, default: 'system' },
+    metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
+  },
+  { _id: false }
+);
+
 const claimSchema = new mongoose.Schema(
   {
     listingId: {
@@ -30,6 +41,18 @@ const claimSchema = new mongoose.Schema(
         message: 'quantity must be a positive integer',
       },
     },
+    fulfillmentMethod: {
+      type: String,
+      enum: ['self_pickup', 'delivery_partner'],
+      default: 'self_pickup',
+      index: true,
+    },
+    deliveryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Delivery',
+      default: null,
+      index: true,
+    },
     pickupCodeSalt: {
       type: String,
       required: true,
@@ -45,9 +68,37 @@ const claimSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    pickupCodeInvalidated: {
+      type: Boolean,
+      default: false,
+    },
+    deliveryConfirmCodeSalt: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    deliveryConfirmCodeHash: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    deliveryConfirmCodeEncrypted: {
+      type: String,
+      default: '',
+      select: false,
+    },
     status: {
       type: String,
-      enum: ['reserved', 'collected', 'cancelled', 'expired', 'released'],
+      enum: [
+        'reserved',
+        'pickup_pending',
+        'extension_requested',
+        'extended',
+        'collected',
+        'expired',
+        'cancelled',
+        'released',
+      ],
       default: 'reserved',
       index: true,
     },
@@ -55,14 +106,39 @@ const claimSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    originalPickupDeadline: {
+      type: Date,
+      required: true,
+    },
     pickupDeadline: {
       type: Date,
       required: true,
       index: true,
     },
+    extensionCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    expirationReason: {
+      type: String,
+      default: null,
+    },
+    releasedAt: {
+      type: Date,
+      default: null,
+    },
     collectedAt: {
       type: Date,
       default: null,
+    },
+    notified5m: {
+      type: Boolean,
+      default: false,
+    },
+    notified2m: {
+      type: Boolean,
+      default: false,
     },
     verificationAttempts: {
       type: Number,
@@ -77,6 +153,10 @@ const claimSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: undefined,
+    },
+    trackingEvents: {
+      type: [trackingEventSchema],
+      default: [],
     },
   },
   {

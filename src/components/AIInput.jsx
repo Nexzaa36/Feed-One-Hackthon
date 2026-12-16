@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Sparkles, AlertTriangle, CheckCircle2, HelpCircle, Loader2, ShieldAlert, Wand2 } from 'lucide-react';
 import { api } from '../services/api';
 import { toLocalDateTimeInput } from '../utils/time';
+import FoodPhotoUpload from './FoodPhotoUpload';
 
 const SAMPLE_PROMPTS = [
   {
@@ -52,6 +53,9 @@ export default function AIInput({ onPublished }) {
     allergens: [],
     allergen_status: 'unknown',
     notes: '',
+    pickup_instructions: '',
+    storage_handling_notes: '',
+    images: [],
     confirmed: false,
   });
 
@@ -140,6 +144,10 @@ export default function AIInput({ onPublished }) {
       setError('Please complete all highlighted required fields before publishing.');
       return;
     }
+    if (!form.images || form.images.length === 0) {
+      setError('Please upload at least one real food photo before publishing.');
+      return;
+    }
     if (!form.confirmed) {
       setError('Please check the donor confirmation box to verify these details are accurate.');
       return;
@@ -162,11 +170,16 @@ export default function AIInput({ onPublished }) {
         allergens: form.allergens,
         allergen_status: form.allergen_status,
         notes: form.notes.trim() || null,
+        pickup_instructions: form.pickup_instructions.trim() || '',
+        storage_handling_notes: form.storage_handling_notes.trim() || '',
+        ai_source: extractionMeta?.source || 'manual_entry',
+        images: form.images,
         confirmed: true,
       });
       setMessage('');
       setShowForm(false);
       setExtractionMeta(null);
+      setForm((prev) => ({ ...prev, images: [], confirmed: false }));
       if (onPublished) onPublished(res.listing);
     } catch (err) {
       setError(err.message);
@@ -496,6 +509,40 @@ export default function AIInput({ onPublished }) {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <FoodPhotoUpload
+            images={form.images}
+            onChange={(nextImages) => setForm((prev) => ({ ...prev, images: nextImages }))}
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="confirm-pickup-instructions" className="block text-xs font-semibold text-[#102A1C] mb-1.5">
+                Pickup Instructions (Optional)
+              </label>
+              <input
+                id="confirm-pickup-instructions"
+                type="text"
+                value={form.pickup_instructions}
+                onChange={(e) => setForm({ ...form, pickup_instructions: e.target.value })}
+                placeholder="e.g. Side serving counter near Gate 2"
+                className="w-full rounded-xl border border-emerald-950/15 bg-white px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="confirm-storage-notes" className="block text-xs font-semibold text-[#102A1C] mb-1.5">
+                Storage &amp; Handling Notes (Optional)
+              </label>
+              <input
+                id="confirm-storage-notes"
+                type="text"
+                value={form.storage_handling_notes}
+                onChange={(e) => setForm({ ...form, storage_handling_notes: e.target.value })}
+                placeholder="e.g. Keep upright, insulated boxes"
+                className="w-full rounded-xl border border-emerald-950/15 bg-white px-3.5 py-2.5 text-sm"
+              />
             </div>
           </div>
 

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, HelpCircle, MapPin, Utensils } from 'lucide-react';
+import { AlertTriangle, CameraOff, CheckCircle2, HelpCircle, MapPin, Utensils } from 'lucide-react';
 import UrgencyBadge from './UrgencyBadge';
 import ExpiryTimer from './ExpiryTimer';
-import { getFoodMedia } from '../utils/foodImages';
+import { formatUploadedAgo } from './FoodPhotoUpload';
 import { formatKolkataTime } from '../utils/time';
 
 const DIET_STYLES = {
@@ -12,8 +12,9 @@ const DIET_STYLES = {
 };
 
 export default function FoodCard({ listing, nowMs, onReserve, userRole }) {
-  const media = getFoodMedia(listing.food_name);
-  const [imgSrc, setImgSrc] = useState(media.photo);
+  const primaryImage = listing.images?.[0] || null;
+  const imageUrl = primaryImage?.imageUrl || primaryImage?.image_url || listing.image_url || null;
+  const [imgFailed, setImgFailed] = useState(false);
   const diet = DIET_STYLES[listing.diet_type] || DIET_STYLES.veg;
   const stockRatio = Math.min(100, Math.round((listing.remaining_quantity / listing.quantity) * 100));
 
@@ -59,20 +60,36 @@ export default function FoodCard({ listing, nowMs, onReserve, userRole }) {
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#F2F7EE]">
-        <img
-          src={imgSrc}
-          alt={listing.food_name}
-          onError={() => setImgSrc(media.fallback)}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-        />
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EFF1EC]">
+        {imageUrl && !imgFailed ? (
+          <img
+            src={imageUrl}
+            alt={`${listing.food_name} — donor uploaded`}
+            onError={() => setImgFailed(true)}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#EFF1EC] px-4 text-center text-emerald-950/55">
+            <CameraOff className="h-6 w-6" aria-hidden="true" />
+            <span className="text-xs font-semibold">Photo unavailable</span>
+            <span className="text-[10px]">No donor photo attached</span>
+          </div>
+        )}
         <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
           <UrgencyBadge expiry={listing.expiry} nowMs={nowMs} />
           <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold backdrop-blur-xs ${diet.cls}`}>
             {diet.label}
           </span>
         </div>
+        {imageUrl && !imgFailed && (
+          <span className="absolute bottom-2.5 left-3 rounded-md bg-[#102A1C]/85 px-2 py-0.5 text-[10px] font-medium text-white">
+            {primaryImage?.captureSource === 'camera' || primaryImage?.capture_source === 'camera'
+              ? 'Camera capture'
+              : 'Donor-uploaded photo'}
+            {primaryImage?.uploadedAt ? ` · ${formatUploadedAgo(primaryImage.uploadedAt)}` : ''}
+          </span>
+        )}
         {listing.rescue_iq?.risk_score > 0 && (
           <span
             title="Heuristic estimate based on expiry, remaining stock, and campus demand"

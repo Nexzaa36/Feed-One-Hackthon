@@ -262,4 +262,183 @@ export const api = {
       throw new Error(extractErrorMessage(err));
     }
   },
+
+  async uploadFoodPhotos(files, { captureSource = 'gallery', captureTimestamp = null, onProgress } = {}) {
+    try {
+      const formData = new FormData();
+      files.forEach((file) => formData.append('photos', file));
+      formData.append('capture_source', captureSource);
+      if (captureTimestamp) formData.append('capture_timestamp', captureTimestamp);
+      const { data } = await client.post('/uploads/food', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 30000,
+        onUploadProgress(evt) {
+          if (onProgress && evt.total) {
+            onProgress(Math.round((evt.loaded * 100) / evt.total));
+          }
+        },
+      });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async deleteFoodPhoto(id) {
+    try {
+      const { data } = await client.delete(`/uploads/food/${encodeURIComponent(id)}`);
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getClaimDonorContact(claimId) {
+    try {
+      const { data } = await client.get(`/claims/${claimId}/contact`);
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async requestClaimExtension(claimId, { requested_minutes, reason = '' }) {
+    try {
+      const { data } = await client.post(`/claims/${claimId}/extension`, { requested_minutes, reason });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getMyExtensions() {
+    try {
+      const { data } = await client.get('/extensions/mine');
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async approveExtension(id, note = '') {
+    try {
+      const { data } = await client.patch(`/extensions/${id}/approve`, { note });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async rejectExtension(id, note = '') {
+    try {
+      const { data } = await client.patch(`/extensions/${id}/reject`, { note });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getDeliveryProviders(listingId, dropoffAddress = '') {
+    try {
+      const { data } = await client.get('/delivery/providers', {
+        params: {
+          ...(listingId ? { listing_id: listingId } : {}),
+          ...(dropoffAddress ? { dropoff_address: dropoffAddress } : {}),
+        },
+      });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getAvailableDeliveries() {
+    try {
+      const { data } = await client.get('/deliveries/available');
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getDelivery(id) {
+    try {
+      const { data } = await client.get(`/deliveries/${id}`);
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async acceptDelivery(id) {
+    try {
+      const { data } = await client.post(`/deliveries/${id}/accept`);
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async updateDeliveryStatus(id, status, note = '') {
+    try {
+      const { data } = await client.patch(`/deliveries/${id}/status`, { status, note });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async verifyDeliveryPickup(id, pickup_code) {
+    try {
+      const { data } = await client.post(`/deliveries/${id}/pickup`, { pickup_code });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async completeDelivery(id, delivery_code) {
+    try {
+      const { data } = await client.post(`/deliveries/${id}/complete`, { delivery_code });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async updateDeliveryLocation(id, { lat, lng, accuracy = null }) {
+    try {
+      const { data } = await client.patch(`/deliveries/${id}/location`, { lat, lng, accuracy });
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getOrders() {
+    try {
+      const { data } = await client.get('/orders');
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getOrder(id) {
+    try {
+      const { data } = await client.get(`/orders/${id}`);
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async getOrderTracking(id) {
+    try {
+      const { data } = await client.get(`/orders/${id}/tracking`);
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
 };

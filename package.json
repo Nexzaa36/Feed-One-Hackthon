@@ -10,14 +10,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "test": "node server/tests/rescueiq.test.js && node server/tests/mern.integration.test.js",
+    "test": "node server/tests/rescueiq.test.js && node server/tests/mern.integration.test.js && node server/tests/platform.test.js",
     "test:ai": "node server/tests/rescueiq.test.js",
-    "test:mern": "node server/tests/mern.integration.test.js"
+    "test:mern": "node server/tests/mern.integration.test.js",
+    "test:platform": "node server/tests/platform.test.js"
   },
   "dependencies": {
     "@google/genai": "^3.10.0",
     "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.12.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -26,13 +28,18 @@
     "groq-sdk": "^1.6.0",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.93.0",
     "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "recharts": "^3.11.3",
+    "sharp": "^0.35.6",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

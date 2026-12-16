@@ -1,7 +1,9 @@
 import { FoodListing } from '../models/FoodListing.js';
 import { Claim } from '../models/Claim.js';
+import { FoodUpload } from '../models/FoodUpload.js';
 import { recordAudit } from './audit.service.js';
 import { publishLiveEvent } from './eventBus.js';
+import { emitRadarEvent } from '../realtime/socket.js';
 import { calculateRescueRiskScore, evaluateAllergenGuardian, evaluatePickupFeasibility } from './rescueiq/rescueIQ.js';
 
 export function serializeListing(doc, { donorName = null, origin = 'library', claimRatio = null, nowMs = Date.now() } = {}) {
@@ -25,6 +27,10 @@ export function serializeListing(doc, { donorName = null, origin = 'library', cl
     expiry: new Date(obj.expiresAt).toISOString(),
     allergens: obj.allergens || [],
     allergen_status: obj.allergenStatus,
+    images: Array.isArray(obj.images) ? obj.images : [],
+    pickup_instructions: obj.pickupInstructions || '',
+    storage_handling_notes: obj.storageHandlingNotes || '',
+    donor_contact_preference: obj.donorContactPreference || 'phone_on_reservation',
     notes: obj.description || null,
     status: obj.status,
     ai_source: obj.aiSource,
@@ -62,7 +68,12 @@ export async function getActiveListings({ search, diet, allergen, excludeAllerge
   const listingIds = docs.map((d) => d._id);
   const claimCounts = listingIds.length
     ? await Claim.aggregate([
-        { $match: { listingId: { $in: listingIds }, status: { $in: ['reserved', 'collected'] } } },
+        {
+          $match: {
+            listingId: { $in: listingIds },
+            status: { $in: ['reserved', 'pickup_pending', 'extension_requested', 'extended', 'collected'] },
+          },
+        },
         { $group: { _id: '$listingId', claimedQty: { $sum: '$quantity' } } },
       ])
     : [];
@@ -145,6 +156,7 @@ export async function getDonorListings(donorId) {
       claimer_name: c.claimerId?.name || 'Claimer',
       claimer_email: c.claimerId?.email || undefined,
       quantity: c.quantity,
+      fulfillment_method: c.fulfillmentMethod || 'self_pickup',
       status: c.status,
       pickup_deadline: new Date(c.pickupDeadline).toISOString(),
       created_at: new Date(c.createdAt).toISOString(),
@@ -167,9 +179,26 @@ export async function createFoodListing(donorId, payload) {
     throw err;
   }
 
+  if (!Array.isArray(payload.images) || payload.images.length === 0) {
+    const err = new Error('At least one donor-uploaded food photo is required.');
+    err.status = 400;
+    throw err;
+  }
+
   const cleanAllergens = Array.from(
     new Set((payload.allergens || []).map((a) => String(a).trim().toLowerCase()).filter(Boolean))
   );
+
+  const normalizedImages = payload.images.slice(0, 3).map((img) => ({
+    imageUrl: img.imageUrl,
+    storagePublicId: img.storagePublicId,
+    uploadedAt: img.uploadedAt ? new Date(img.uploadedAt) : new Date(),
+    captureSource: img.captureSource,
+    captureTimestamp: img.captureTimestamp ? new Date(img.captureTimestamp) : null,
+    width: img.width || null,
+    height: img.height || null,
+    sizeBytes: img.sizeBytes || null,
+  }));
 
   const created = await FoodListing.create({
     donorId,
@@ -182,10 +211,20 @@ export async function createFoodListing(donorId, payload) {
     expiresAt: expiryDate,
     allergens: cleanAllergens,
     allergenStatus: payload.allergen_status,
+    images: normalizedImages,
+    pickupInstructions: payload.pickup_instructions || '',
+    storageHandlingNotes: payload.storage_handling_notes || '',
+    donorContactPreference: payload.donor_contact_preference || 'phone_on_reservation',
     status: 'active',
     aiSource: payload.ai_source || 'Manual',
     donorConfirmed: true,
   });
+
+  const publicIds = normalizedImages.map((i) => i.storagePublicId);
+  await FoodUpload.updateMany(
+    { storagePublicId: { $in: publicIds }, uploadedBy: donorId },
+    { $set: { attachedListingId: created._id } }
+  );
 
   await recordAudit({
     actorId: donorId,
@@ -197,6 +236,7 @@ export async function createFoodListing(donorId, payload) {
   const populated = await FoodListing.findById(created._id).populate('donorId', 'name organization').lean();
   const serialized = serializeListing(populated);
   publishLiveEvent('listing_created', { listingId: serialized.id, location: serialized.location });
+  emitRadarEvent('stock:updated', { listingId: serialized.id, remainingQuantity: serialized.remaining_quantity, status: serialized.status });
   return serialized;
 }
 
@@ -239,7 +279,12 @@ export async function updateFoodListing(listingId, donorId, updates) {
       err.status = 400;
       throw err;
     }
-    const activeClaim = await Claim.findOne({ listingId, status: 'reserved' }).sort({ pickupDeadline: -1 }).lean();
+    const activeClaim = await Claim.findOne({
+      listingId,
+      status: { $in: ['reserved', 'pickup_pending', 'extension_requested', 'extended'] },
+    })
+      .sort({ pickupDeadline: -1 })
+      .lean();
     if (activeClaim && nextExpiry.getTime() < new Date(activeClaim.pickupDeadline).getTime()) {
       const err = new Error('Cannot move expiry earlier than an existing reservation’s pickup deadline.');
       err.status = 409;
@@ -256,6 +301,7 @@ export async function updateFoodListing(listingId, donorId, updates) {
   }
   if (updates.allergen_status !== undefined) listing.allergenStatus = updates.allergen_status;
   if (updates.notes !== undefined) listing.description = updates.notes || '';
+  if (updates.pickup_instructions !== undefined) listing.pickupInstructions = updates.pickup_instructions || '';
 
   await listing.save();
   await recordAudit({
@@ -268,6 +314,7 @@ export async function updateFoodListing(listingId, donorId, updates) {
   const populated = await FoodListing.findById(listing._id).populate('donorId', 'name organization').lean();
   const serialized = serializeListing(populated);
   publishLiveEvent('listing_updated', { listingId: serialized.id });
+  emitRadarEvent('stock:updated', { listingId: serialized.id, remainingQuantity: serialized.remaining_quantity, status: serialized.status });
   return serialized;
 }
 
@@ -289,7 +336,10 @@ export async function cancelFoodListing(listingId, donorId) {
     throw err;
   }
 
-  const activeClaimsCount = await Claim.countDocuments({ listingId, status: 'reserved' });
+  const activeClaimsCount = await Claim.countDocuments({
+    listingId,
+    status: { $in: ['reserved', 'pickup_pending', 'extension_requested', 'extended'] },
+  });
   if (activeClaimsCount > 0) {
     const err = new Error('Cannot cancel a listing with active reserved pickups awaiting collection.');
     err.status = 409;
@@ -305,5 +355,6 @@ export async function cancelFoodListing(listingId, donorId) {
   });
 
   publishLiveEvent('listing_cancelled', { listingId: String(listing._id) });
+  emitRadarEvent('stock:updated', { listingId: String(listing._id), remainingQuantity: 0, status: 'cancelled' });
   return serializeListing(listing);
 }

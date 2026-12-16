@@ -8,6 +8,9 @@ import DonorDashboard from './pages/DonorDashboard';
 import AIMagicPostPage from './pages/AIMagicPostPage';
 import RescueRadar from './pages/RescueRadar';
 import MyReservations from './pages/MyReservations';
+import MyOrdersPage from './pages/MyOrdersPage';
+import OrderTrackingPage from './pages/OrderTrackingPage';
+import DeliveryPartnerDashboard from './pages/DeliveryPartnerDashboard';
 import RescueIQDashboard from './pages/RescueIQDashboard';
 import PickupVerificationPage from './pages/PickupVerificationPage';
 import ImpactDashboard from './pages/ImpactDashboard';
@@ -27,6 +30,9 @@ export default function App() {
               <Route path="/donor" element={<DonorDashboard />} />
               <Route path="/ai-post" element={<AIMagicPostPage />} />
               <Route path="/radar" element={<RescueRadar />} />
+              <Route path="/orders" element={<MyOrdersPage />} />
+              <Route path="/orders/:orderId/track" element={<OrderTrackingPage />} />
+              <Route path="/delivery" element={<DeliveryPartnerDashboard />} />
               <Route path="/reservations" element={<MyReservations />} />
               <Route path="/passport" element={<MyReservations />} />
               <Route path="/rescueiq" element={<RescueIQDashboard />} />

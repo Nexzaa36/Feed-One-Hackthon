@@ -20,7 +20,9 @@ export default function AuthPage() {
   const navigate = useNavigate();
 
   const routeAfterAuth = (userRole) => {
-    navigate(userRole === 'donor' ? '/donor' : '/radar');
+    if (userRole === 'donor') navigate('/donor');
+    else if (userRole === 'delivery_partner') navigate('/delivery');
+    else navigate('/radar');
   };
 
   const handleSubmit = async (e) => {

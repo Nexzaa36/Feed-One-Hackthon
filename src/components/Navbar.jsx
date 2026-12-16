@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -8,15 +8,16 @@ import {
   Leaf,
   LogOut,
   Menu,
+  Package,
   Radar,
   ShieldCheck,
   Sparkles,
-  Ticket,
   Truck,
   Utensils,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSocketEvent } from '../hooks/useSocket';
 import { api } from '../services/api';
 
 export default function Navbar() {
@@ -27,30 +28,34 @@ export default function Navbar() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const loadNotifications = useCallback(() => {
+    if (!user) return;
+    api
+      .getNotifications()
+      .then((res) => {
+        setNotifications(res.notifications || []);
+        setUnreadCount(res.unread_count || 0);
+      })
+      .catch(() => {});
+  }, [user]);
+
   useEffect(() => {
     if (!user) {
       setNotifications([]);
       setUnreadCount(0);
       return undefined;
     }
-    let mounted = true;
-    const load = () => {
-      api
-        .getNotifications()
-        .then((res) => {
-          if (!mounted) return;
-          setNotifications(res.notifications || []);
-          setUnreadCount(res.unread_count || 0);
-        })
-        .catch(() => {});
-    };
-    load();
-    const id = setInterval(load, 15000);
-    return () => {
-      mounted = false;
-      clearInterval(id);
-    };
-  }, [user]);
+    loadNotifications();
+    const id = setInterval(loadNotifications, 15000);
+    return () => clearInterval(id);
+  }, [user, loadNotifications]);
+
+  useSocketEvent('notification:new', loadNotifications, Boolean(user));
+  useSocketEvent('extension:requested', loadNotifications, user?.role === 'donor');
+  useSocketEvent('extension:approved', loadNotifications, user?.role === 'claimer');
+  useSocketEvent('extension:rejected', loadNotifications, user?.role === 'claimer');
+  useSocketEvent('reservation:expiring', loadNotifications, Boolean(user));
+  useSocketEvent('reservation:expired', loadNotifications, Boolean(user));
 
   const handleMarkRead = async (id) => {
     try {
@@ -71,15 +76,22 @@ export default function Navbar() {
           { to: '/ai-post', label: 'AI Post', icon: Sparkles },
           { to: '/verify', label: 'Verify', icon: KeyRound },
         ]
-      : user?.role === 'claimer'
-        ? [
-            { to: '/reservations', label: 'Rescue Passport', icon: Ticket },
-            { to: '/ngo-rescue', label: 'NGO Bulk', icon: Truck },
-          ]
-        : [
-            { to: '/ai-post', label: 'AI Post', icon: Sparkles },
-            { to: '/ngo-rescue', label: 'NGO Bulk', icon: Truck },
-          ]),
+      : user?.role === 'delivery_partner'
+        ? [{ to: '/delivery', label: 'Courier Hub', icon: Truck }]
+        : user?.role === 'admin'
+          ? [
+              { to: '/delivery', label: 'Courier Hub', icon: Truck },
+              { to: '/orders', label: 'My Orders', icon: Package },
+            ]
+          : user?.role === 'claimer'
+            ? [
+                { to: '/orders', label: 'My Orders', icon: Package },
+                { to: '/ngo-rescue', label: 'NGO Bulk', icon: Truck },
+              ]
+            : [
+                { to: '/ai-post', label: 'AI Post', icon: Sparkles },
+                { to: '/ngo-rescue', label: 'NGO Bulk', icon: Truck },
+              ]),
     { to: '/impact', label: 'Impact Wall', icon: BarChart3 },
   ];
 

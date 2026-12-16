@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, KeyRound, PackageCheck, RefreshCw, ShieldAlert, Utensils, Clock } from 'lucide-react';
+import { CheckCircle2, KeyRound, PackageCheck, Phone, RefreshCw, ShieldAlert, Utensils, Clock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRescuePulse } from '../hooks/useRescuePulse';
 import { useCountdownTick } from '../hooks/useCountdown';
@@ -9,17 +9,32 @@ import AIInput from '../components/AIInput';
 import DashboardStats from '../components/DashboardStats';
 import ExpiryTimer from '../components/ExpiryTimer';
 import UrgencyBadge from '../components/UrgencyBadge';
+import { formatKolkataTime } from '../utils/time';
 
 export default function DonorDashboard() {
   const { user } = useAuth();
   const nowMs = useCountdownTick(1000);
   const { data, loading, error, refresh } = useRescuePulse(() => api.getMyListings(), 10000, user?.role === 'donor');
+  const { data: extData, refresh: refreshExtensions } = useRescuePulse(
+    () => api.getMyExtensions(),
+    10000,
+    user?.role === 'donor'
+  );
 
   const [selectedListingId, setSelectedListingId] = useState('');
   const [pickupCode, setPickupCode] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyFeedback, setVerifyFeedback] = useState(null);
   const [publishToast, setPublishToast] = useState('');
+  const [phoneInput, setPhoneInput] = useState(user?.phone || '');
+  const [consentInput, setConsentInput] = useState(Boolean(user?.contactSharingConsent));
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactSavedMsg, setContactSavedMsg] = useState('');
+
+  useEffect(() => {
+    setPhoneInput(user?.phone || '');
+    setConsentInput(Boolean(user?.contactSharingConsent));
+  }, [user?.phone, user?.contactSharingConsent]);
 
   if (!user || user.role !== 'donor') {
     return (
@@ -50,9 +65,43 @@ export default function DonorDashboard() {
   );
   const pendingClaims = listings.flatMap((l) =>
     (l.claims || [])
-      .filter((c) => c.status === 'reserved')
+      .filter((c) => ['reserved', 'extended', 'extension_requested', 'pickup_pending'].includes(c.status))
       .map((c) => ({ ...c, listing_food: l.food_name, listing_id: l.id }))
   );
+  const pendingExtensions = (extData?.extensions || []).filter((ext) => ext.status === 'pending');
+
+  const handleSaveContact = async (e) => {
+    e.preventDefault();
+    setSavingContact(true);
+    setContactSavedMsg('');
+    try {
+      await api.updateProfile({
+        phone: phoneInput.trim(),
+        contactSharingConsent: consentInput,
+      });
+      setContactSavedMsg('Donor pickup contact preferences saved.');
+    } catch (err) {
+      setContactSavedMsg(err.message);
+    } finally {
+      setSavingContact(false);
+    }
+  };
+
+  const handleReviewExtension = async (extensionId, action) => {
+    setVerifyFeedback(null);
+    try {
+      if (action === 'approve') {
+        await api.approveExtension(extensionId);
+        setVerifyFeedback({ type: 'success', text: 'Extension approved and claimer notified live.' });
+      } else {
+        await api.rejectExtension(extensionId);
+        setVerifyFeedback({ type: 'success', text: 'Extension request declined and claimer notified.' });
+      }
+      await Promise.all([refresh({ silent: true }), refreshExtensions({ silent: true })]);
+    } catch (err) {
+      setVerifyFeedback({ type: 'error', text: err.message });
+    }
+  };
 
   const handleVerifySubmit = async (e, overrideClaim = null) => {
     if (e) e.preventDefault();
@@ -266,6 +315,83 @@ export default function DonorDashboard() {
               </div>
             </div>
           )}
+
+          {pendingExtensions.length > 0 && (
+            <div className="pt-4 border-t border-emerald-950/10 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                Pickup Extension Requests ({pendingExtensions.length})
+              </p>
+              <div className="space-y-2">
+                {pendingExtensions.map((ext) => (
+                  <div
+                    key={ext.id}
+                    className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-[#102A1C]">
+                          {ext.claimer_name} · +{ext.requested_minutes} min requested
+                        </p>
+                        <p className="text-emerald-900/75">
+                          {ext.quantity}x {ext.food_name} · Current deadline: {formatKolkataTime(ext.previous_deadline)} IST
+                        </p>
+                        {ext.reason && <p className="mt-1 italic text-emerald-950/80">&ldquo;{ext.reason}&rdquo;</p>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleReviewExtension(ext.id, 'approve')}
+                        className="flex-1 rounded-lg bg-[#15803D] py-1.5 font-semibold text-white hover:bg-[#166534] cursor-pointer"
+                      >
+                        Approve +{ext.requested_minutes}m
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReviewExtension(ext.id, 'reject')}
+                        className="flex-1 rounded-lg border border-red-200 bg-white py-1.5 font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveContact} className="pt-4 border-t border-emerald-950/10 space-y-2.5">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#102A1C]">
+              <Phone className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+              Pickup Contact Number (Active Claimers Only)
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="tel"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                placeholder="+91 98XXXXXXXX"
+                className="flex-1 rounded-xl border border-emerald-950/15 bg-[#F8FAF5] px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={savingContact}
+                className="rounded-xl border border-emerald-950/15 bg-white px-3 py-2 text-xs font-semibold text-[#102A1C] hover:bg-[#DCFCE7] cursor-pointer"
+              >
+                {savingContact ? 'Saving...' : 'Save Contact'}
+              </button>
+            </div>
+            <label className="flex items-center gap-2 text-[11px] text-emerald-900/75 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={consentInput}
+                onChange={(e) => setConsentInput(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#15803D]"
+              />
+              Allow claimers with an active reservation to see my contact phone for pickup coordination
+            </label>
+            {contactSavedMsg && <p className="text-[11px] font-medium text-[#15803D]">{contactSavedMsg}</p>}
+          </form>
         </section>
       </div>
 

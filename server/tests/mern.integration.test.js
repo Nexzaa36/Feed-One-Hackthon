@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { env } from '../config/env.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
@@ -145,6 +146,23 @@ async function runIntegrationTests() {
     });
     assert.equal(expiredReject.status, 400);
 
+    const tinyPng = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: { r: 21, g: 128, b: 61 } },
+    })
+      .png()
+      .toBuffer();
+    const uploadFd = new FormData();
+    uploadFd.append('photos', new Blob([tinyPng], { type: 'image/png' }), 'thali.png');
+    uploadFd.append('capture_source', 'camera');
+    const uploadResp = await fetch(`${baseUrl}/uploads/food`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${donorToken}` },
+      body: uploadFd,
+    });
+    assert.equal(uploadResp.status, 201);
+    const uploadedData = await uploadResp.json();
+    const testImages = uploadedData.images;
+
     const createdListing = await apiFetch(baseUrl, '/listings', {
       method: 'POST',
       token: donorToken,
@@ -157,6 +175,7 @@ async function runIntegrationTests() {
         allergens: ['dairy'],
         allergen_status: 'verified',
         ai_source: 'Offline Smart Extraction',
+        images: testImages,
         confirmed: true,
       },
     });
@@ -305,6 +324,16 @@ async function runIntegrationTests() {
     assert.equal(parseRes.status, 200);
     assert.equal(parseRes.data.quantity, 30);
 
+    const uploadFd2 = new FormData();
+    uploadFd2.append('photos', new Blob([tinyPng], { type: 'image/png' }), 'paneer.png');
+    uploadFd2.append('capture_source', 'gallery');
+    const uploadResp2 = await fetch(`${baseUrl}/uploads/food`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${donorToken}` },
+      body: uploadFd2,
+    });
+    const uploadedData2 = await uploadResp2.json();
+
     const listing2Res = await apiFetch(baseUrl, '/listings', {
       method: 'POST',
       token: donorToken,
@@ -316,6 +345,7 @@ async function runIntegrationTests() {
         expiry: new Date(Date.now() + 70 * 60000).toISOString(),
         allergens: ['dairy'],
         allergen_status: 'verified',
+        images: uploadedData2.images,
         confirmed: true,
       },
     });
