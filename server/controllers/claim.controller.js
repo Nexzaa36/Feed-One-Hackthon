@@ -1,5 +1,6 @@
 import {
   cancelClaimAtomic,
+  createBulkClaimsAtomic,
   createClaimAtomic,
   getClaimByIdForUser,
   getClaimerClaims,
@@ -104,6 +105,30 @@ export async function cancelClaim(req, res, next) {
       claim: result.claim,
       stock_restored: result.stock_restored,
     });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function createBulkClaim(req, res, next) {
+  try {
+    const { items, idempotency_key } = req.validatedBody;
+    for (const item of items) {
+      if (!isValidObjectId(item.listing_id)) {
+        return res.status(400).json({ error: `Invalid listing_id: ${item.listing_id}` });
+      }
+    }
+    const headerKey = req.headers['idempotency-key'] ? String(req.headers['idempotency-key']).trim() : undefined;
+    const result = await createBulkClaimsAtomic({
+      items,
+      claimerId: req.user.id,
+      idempotencyKey: idempotency_key || headerKey || null,
+    });
+
+    if (!result.ok) {
+      return res.status(result.status || 409).json({ error: result.error });
+    }
+    return res.status(201).json(result);
   } catch (err) {
     return next(err);
   }

@@ -6,6 +6,7 @@ import { FoodListing } from '../models/FoodListing.js';
 import { decryptPickupCode, encryptPickupCode, generatePickupCode, hashPickupCode, verifyPickupCodeHash } from '../utils/crypto.js';
 import { recordAudit } from './audit.service.js';
 import { createNotification } from './notification.service.js';
+import { publishLiveEvent } from './eventBus.js';
 import { serializeListing } from './listing.service.js';
 
 const MAX_VERIFY_ATTEMPTS = 5;
@@ -195,6 +196,12 @@ export async function createClaimAtomic({ listingId, claimerId, quantity, idempo
       };
     });
 
+    if (outcome?.ok && !outcome?.idempotent) {
+      publishLiveEvent('claim_created', {
+        listingId: String(listingId),
+        remainingQuantity: outcome.listing?.remaining_quantity,
+      });
+    }
     return outcome;
   } finally {
     await session.endSession();
@@ -410,6 +417,9 @@ export async function verifyClaimAtomic({ donorId, claimId = null, listingId = n
       };
     });
 
+    if (outcome?.ok) {
+      publishLiveEvent('claim_verified', { claimId: outcome.claim.id });
+    }
     return outcome;
   } finally {
     await session.endSession();
@@ -492,7 +502,142 @@ export async function cancelClaimAtomic({ claimId, claimerId }) {
       };
     });
 
+    if (outcome?.ok) {
+      publishLiveEvent('claim_cancelled', { claimId: String(claimId), stockRestored: outcome.stock_restored });
+    }
     return outcome;
+  } finally {
+    await session.endSession();
+  }
+}
+
+/**
+ * Atomic multi-batch NGO bulk reservation inside a single MongoDB transaction.
+ * Either all requested batches succeed or the entire bulk run rolls back cleanly.
+ */
+export async function createBulkClaimsAtomic({ items, claimerId, idempotencyKey = null }) {
+  const session = await mongoose.startSession();
+  try {
+    let outcome = null;
+
+    await session.withTransaction(async () => {
+      const now = new Date();
+      const createdClaims = [];
+      const updatedListings = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const { listing_id: listingId, quantity } = items[i];
+        const existingListing = await FoodListing.findById(listingId).populate('donorId', 'name').session(session);
+        if (!existingListing) {
+          throw Object.assign(new Error(`Listing ${listingId} not found.`), { status: 404 });
+        }
+        if (String(existingListing.donorId?._id || existingListing.donorId) === String(claimerId)) {
+          throw Object.assign(new Error(`Cannot claim your own listing (${existingListing.foodName}).`), { status: 400 });
+        }
+
+        const updatedListing = await FoodListing.findOneAndUpdate(
+          {
+            _id: listingId,
+            status: 'active',
+            expiresAt: { $gt: now },
+            remainingQuantity: { $gte: quantity },
+          },
+          { $inc: { remainingQuantity: -quantity } },
+          { new: true, session }
+        ).populate('donorId', 'name');
+
+        if (!updatedListing) {
+          throw Object.assign(
+            new Error(
+              `Insufficient stock or expired for "${existingListing.foodName}" (${existingListing.remainingQuantity} left). Entire bulk run cancelled safely.`
+            ),
+            { status: 409 }
+          );
+        }
+
+        if (updatedListing.remainingQuantity === 0) {
+          updatedListing.status = 'sold_out';
+          await updatedListing.save({ session });
+        }
+
+        const pickupCode = generatePickupCode();
+        const pickupCodeSalt = crypto.randomBytes(16).toString('hex');
+        const pickupCodeHash = hashPickupCode(pickupCode, pickupCodeSalt);
+        const pickupCodeEncrypted = encryptPickupCode(pickupCode);
+        const holdMs = env.pickupHoldMinutes * 60 * 1000;
+        const pickupDeadline = new Date(Math.min(updatedListing.expiresAt.getTime(), now.getTime() + holdMs));
+        const itemKey = idempotencyKey ? `${idempotencyKey}:${i}` : undefined;
+
+        const [createdClaim] = await Claim.create(
+          [
+            {
+              listingId: updatedListing._id,
+              donorId: updatedListing.donorId._id || updatedListing.donorId,
+              claimerId,
+              quantity,
+              pickupCodeSalt,
+              pickupCodeHash,
+              pickupCodeEncrypted,
+              status: 'reserved',
+              reservedAt: now,
+              pickupDeadline,
+              ...(itemKey ? { idempotencyKey: itemKey } : {}),
+            },
+          ],
+          { session }
+        );
+
+        await recordAudit(
+          {
+            actorId: claimerId,
+            eventType: 'food_reserved',
+            listingId: updatedListing._id,
+            claimId: createdClaim._id,
+            metadata: { quantity, bulkManifest: true },
+          },
+          session
+        );
+
+        const hydrated = await Claim.findById(createdClaim._id)
+          .select('+pickupCodeEncrypted')
+          .populate('listingId', 'foodName location dietType expiresAt')
+          .populate('donorId', 'name')
+          .session(session);
+
+        createdClaims.push(serializeClaim(hydrated, { includeCode: true }));
+        updatedListings.push(serializeListing(updatedListing));
+      }
+
+      await createNotification(
+        {
+          userId: claimerId,
+          type: 'reservation_created',
+          title: 'NGO Bulk Manifest Issued',
+          message: `Reserved ${createdClaims.reduce((s, c) => s + c.quantity, 0)} total portions across ${createdClaims.length} stops.`,
+        },
+        session
+      );
+
+      // Sort manifest by earliest expiry for optimal pickup routing
+      createdClaims.sort((a, b) => new Date(a.expiry).getTime() - new Date(b.expiry).getTime());
+
+      outcome = {
+        ok: true,
+        manifest: createdClaims,
+        listings: updatedListings,
+        total_portions: createdClaims.reduce((s, c) => s + c.quantity, 0),
+      };
+    });
+
+    if (outcome?.ok) {
+      publishLiveEvent('bulk_claim_created', { count: outcome.manifest.length });
+    }
+    return outcome;
+  } catch (err) {
+    if (err.status) {
+      return { ok: false, status: err.status, error: err.message };
+    }
+    throw err;
   } finally {
     await session.endSession();
   }

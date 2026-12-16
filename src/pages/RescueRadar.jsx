@@ -28,7 +28,7 @@ export default function RescueRadar() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const nowMs = useCountdownTick(1000);
-  const { data, loading, error, lastSyncedAt, refresh } = useRescuePulse(() => api.getListings(), 8000, true);
+  const { data, loading, error, lastSyncedAt, sseConnected, refresh } = useRescuePulse(() => api.getListings(), 12000, true);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [dietFilter, setDietFilter] = useState('all');
@@ -106,7 +106,7 @@ export default function RescueRadar() {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-semibold text-[#15803D]">
             <Radio className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
-            Rescue Pulse Active
+            {sseConnected ? 'Rescue Pulse · SSE Live' : 'Rescue Pulse Active'}
           </div>
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-[#102A1C]">
             Rescue Radar

@@ -19,6 +19,7 @@ import aiRoutes from './routes/ai.routes.js';
 import rescueiqRoutes from './routes/rescueiq.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
+import eventsRoutes from './routes/events.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,6 +78,7 @@ export function createApp() {
   app.use('/api/rescueiq', rescueiqRoutes);
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/events', eventsRoutes);
 
   app.use('/api', notFoundHandler);
 

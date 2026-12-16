@@ -208,6 +208,25 @@ export const api = {
     }
   },
 
+  async createBulkClaim(items) {
+    try {
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+      const { data } = await client.post(
+        '/claims/bulk',
+        { items, idempotency_key: idempotencyKey },
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      );
+      return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  getImpactCsvUrl() {
+    return `${API_BASE}/dashboard/export`;
+  },
+
   async getDashboard() {
     try {
       const { data } = await client.get('/dashboard');

@@ -128,9 +128,10 @@ An AI-powered campus surplus food rescue platform built on the **MERN stack** (M
 | **Health** | `GET /api/health` |
 | **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | **Users** | `GET /api/users/me`, `PATCH /api/users/me` |
-| **Listings** | `GET /api/listings`, `GET /api/listings/mine`, `GET /api/listings/:id`, `POST /api/listings`, `PATCH /api/listings/:id`, `DELETE /api/listings/:id` |
-| **Claims** | `POST /api/claims`, `GET /api/claims/mine`, `GET /api/claims/:id`, `POST /api/claims/verify`, `POST /api/claims/:id/cancel` |
+| **Listings** | `POST /api/listings/parse`, `GET /api/listings`, `GET /api/listings/mine`, `GET /api/listings/:id`, `POST /api/listings`, `PATCH /api/listings/:id`, `DELETE /api/listings/:id` |
+| **Claims** | `POST /api/claims`, `POST /api/claims/bulk`, `GET /api/claims/mine`, `GET /api/claims/:id`, `POST /api/claims/verify`, `POST /api/claims/:id/cancel` |
 | **AI** | `POST /api/ai/extract`, `GET /api/ai/health` |
 | **RescueIQ** | `GET /api/rescueiq`, `POST /api/rescueiq/pickup-check` |
-| **Dashboard** | `GET /api/dashboard`, `GET /api/dashboard/donor` |
+| **Events (SSE)** | `GET /api/events/stream` |
+| **Dashboard** | `GET /api/dashboard`, `GET /api/dashboard/export`, `GET /api/dashboard/donor` |
 | **Notifications** | `GET /api/notifications`, `PATCH /api/notifications/:id/read` |

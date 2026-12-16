@@ -57,6 +57,19 @@ export const createClaimSchema = z.object({
   idempotency_key: z.string().trim().min(6).max(128).optional(),
 });
 
+export const bulkClaimSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        listing_id: z.string().trim().min(1, 'Listing ID is required'),
+        quantity: z.coerce.number().int().positive().max(500),
+      })
+    )
+    .min(1, 'Select at least one batch for bulk rescue')
+    .max(10, 'Maximum 10 batches per bulk rescue manifest'),
+  idempotency_key: z.string().trim().min(6).max(128).optional(),
+});
+
 export const verifyClaimSchema = z
   .object({
     claim_id: z.string().trim().optional(),

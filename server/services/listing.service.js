@@ -1,6 +1,7 @@
 import { FoodListing } from '../models/FoodListing.js';
 import { Claim } from '../models/Claim.js';
 import { recordAudit } from './audit.service.js';
+import { publishLiveEvent } from './eventBus.js';
 import { calculateRescueRiskScore, evaluateAllergenGuardian, evaluatePickupFeasibility } from './rescueiq/rescueIQ.js';
 
 export function serializeListing(doc, { donorName = null, origin = 'library', claimRatio = null, nowMs = Date.now() } = {}) {
@@ -194,7 +195,9 @@ export async function createFoodListing(donorId, payload) {
   });
 
   const populated = await FoodListing.findById(created._id).populate('donorId', 'name organization').lean();
-  return serializeListing(populated);
+  const serialized = serializeListing(populated);
+  publishLiveEvent('listing_created', { listingId: serialized.id, location: serialized.location });
+  return serialized;
 }
 
 export async function updateFoodListing(listingId, donorId, updates) {
@@ -263,7 +266,9 @@ export async function updateFoodListing(listingId, donorId, updates) {
   });
 
   const populated = await FoodListing.findById(listing._id).populate('donorId', 'name organization').lean();
-  return serializeListing(populated);
+  const serialized = serializeListing(populated);
+  publishLiveEvent('listing_updated', { listingId: serialized.id });
+  return serialized;
 }
 
 export async function cancelFoodListing(listingId, donorId) {
@@ -299,5 +304,6 @@ export async function cancelFoodListing(listingId, donorId) {
     listingId: listing._id,
   });
 
+  publishLiveEvent('listing_cancelled', { listingId: String(listing._id) });
   return serializeListing(listing);
 }

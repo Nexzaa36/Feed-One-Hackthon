@@ -3,6 +3,7 @@ import { Claim } from '../models/Claim.js';
 import { FoodListing } from '../models/FoodListing.js';
 import { createNotification } from '../services/notification.service.js';
 import { recordAudit } from '../services/audit.service.js';
+import { publishLiveEvent } from '../services/eventBus.js';
 import { runExpirySweep } from './expiry.job.js';
 
 /**
@@ -95,6 +96,9 @@ export async function runRescueRelayCycle(now = new Date()) {
     }
   }
 
+  if (releasedCount > 0 || expiredCount > 0) {
+    publishLiveEvent('rescue_relay', { releasedCount, expiredCount });
+  }
   return { releasedCount, expiredCount };
 }
 

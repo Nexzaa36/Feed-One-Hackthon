@@ -296,6 +296,77 @@ async function runIntegrationTests() {
     assert.equal(dash.data.leaderboard[0].meals_saved, 3);
     console.log('   PASS');
 
+    console.log('10. Testing handout /listings/parse alias, NGO bulk atomic claim + rollback, CSV export, and SSE stream...');
+    const parseRes = await apiFetch(baseUrl, '/listings/parse', {
+      method: 'POST',
+      token: donorToken,
+      body: { message: '30 veg thalis at Hall B for 60 mins', simulate_fallback: true },
+    });
+    assert.equal(parseRes.status, 200);
+    assert.equal(parseRes.data.quantity, 30);
+
+    const listing2Res = await apiFetch(baseUrl, '/listings', {
+      method: 'POST',
+      token: donorToken,
+      body: {
+        food_name: 'Paneer Rice',
+        quantity: 4,
+        diet_type: 'veg',
+        location: 'College Canteen',
+        expiry: new Date(Date.now() + 70 * 60000).toISOString(),
+        allergens: ['dairy'],
+        allergen_status: 'verified',
+        confirmed: true,
+      },
+    });
+    assert.equal(listing2Res.status, 201);
+    const listing2Id = listing2Res.data.listing.id;
+
+    // Atomic bulk rollback test: listingId has 2 left, listing2Id has 4 left -> asking 10 on listing2Id must roll back listingId too!
+    const bulkRollback = await apiFetch(baseUrl, '/claims/bulk', {
+      method: 'POST',
+      token: losingToken,
+      body: {
+        items: [
+          { listing_id: listingId, quantity: 1 },
+          { listing_id: listing2Id, quantity: 10 },
+        ],
+      },
+    });
+    assert.equal(bulkRollback.status, 409);
+    const checkListing1AfterRollback = await apiFetch(baseUrl, `/listings/${listingId}`);
+    assert.equal(checkListing1AfterRollback.data.listing.remaining_quantity, 2, 'Rolled back batch 1 stock');
+
+    // Valid atomic bulk manifest across both batches
+    const bulkSuccess = await apiFetch(baseUrl, '/claims/bulk', {
+      method: 'POST',
+      token: losingToken,
+      body: {
+        items: [
+          { listing_id: listingId, quantity: 2 },
+          { listing_id: listing2Id, quantity: 3 },
+        ],
+      },
+    });
+    assert.equal(bulkSuccess.status, 201);
+    assert.equal(bulkSuccess.data.manifest.length, 2);
+    assert.equal(bulkSuccess.data.total_portions, 5);
+
+    // Real CSV export check
+    const csvResp = await fetch(`${baseUrl}/dashboard/export`);
+    assert.equal(csvResp.status, 200);
+    const csvText = await csvResp.text();
+    assert.ok(csvText.includes('Claim ID,Food Item,Diet Type,Location,Donor,Portions Collected'));
+    assert.ok(csvText.includes('Veg Thali'));
+
+    // SSE stream check
+    const sseController = new AbortController();
+    const sseResp = await fetch(`${baseUrl}/events/stream`, { signal: sseController.signal });
+    assert.equal(sseResp.status, 200);
+    assert.ok(sseResp.headers.get('content-type')?.includes('text/event-stream'));
+    sseController.abort();
+    console.log('   PASS');
+
     console.log('\nALL MERN MONGODB TRANSACTION & SECURITY TESTS PASSED.');
   } finally {
     await new Promise((resolve) => server.close(resolve));

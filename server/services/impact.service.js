@@ -192,3 +192,32 @@ export async function getDonorDashboardStats(donorId) {
     completed_rescues: cMap.get('collected')?.count || 0,
   };
 }
+
+function escapeCsvCell(val) {
+  const str = String(val ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export async function exportImpactCsv() {
+  const collected = await Claim.find({ status: 'collected' })
+    .populate('listingId', 'foodName location dietType')
+    .populate('donorId', 'name')
+    .sort({ collectedAt: -1 })
+    .lean();
+
+  const header = ['Claim ID', 'Food Item', 'Diet Type', 'Location', 'Donor', 'Portions Collected', 'Collected At (UTC)'];
+  const rows = collected.map((c) => [
+    String(c._id),
+    c.listingId?.foodName || '',
+    c.listingId?.dietType || '',
+    c.listingId?.location || '',
+    c.donorId?.name || '',
+    c.quantity,
+    c.collectedAt ? new Date(c.collectedAt).toISOString() : '',
+  ]);
+
+  return [header, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+}

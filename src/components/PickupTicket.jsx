@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Check, Copy, MapPin, Ticket, CheckCircle2, Clock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { Check, Copy, MapPin, Ticket, CheckCircle2, Clock, Printer } from 'lucide-react';
 import ExpiryTimer from './ExpiryTimer';
 import { formatKolkataTime } from '../utils/time';
 
@@ -28,15 +29,28 @@ const STATUS_STYLE = {
 
 export default function PickupTicket({ claim, nowMs, onCancel }) {
   const [copied, setCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const statusInfo = STATUS_STYLE[claim.status] || STATUS_STYLE.reserved;
+  const qrPayload = `FEEDONE|claim:${claim.id}|code:${claim.pickup_code || ''}`;
 
-  const copyCode = async () => {
+  useEffect(() => {
+    if (!claim.pickup_code) return;
+    QRCode.toDataURL(qrPayload, {
+      margin: 1,
+      width: 112,
+      color: { dark: '#102A1C', light: '#FFFFFF' },
+    })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(''));
+  }, [claim.pickup_code, qrPayload]);
+
+  const copyCode = async (value) => {
     try {
-      await navigator.clipboard.writeText(claim.pickup_code);
+      await navigator.clipboard.writeText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard API fallback ignored
+      // ignore
     }
   };
 
@@ -48,7 +62,7 @@ export default function PickupTicket({ claim, nowMs, onCancel }) {
             <Ticket className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-300">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-[#BDF567]">
               Rescue Passport
             </p>
             <h3 className="font-display text-base font-bold leading-tight">
@@ -78,37 +92,52 @@ export default function PickupTicket({ claim, nowMs, onCancel }) {
           </div>
         </div>
 
-        <div className="rounded-2xl border-2 border-dashed border-emerald-950/15 bg-[#F8FAF5] px-4 py-4 flex items-center justify-between gap-4">
-          <div>
+        <div className="rounded-2xl border-2 border-dashed border-emerald-950/15 bg-[#F8FAF5] px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-900/60">
               6-Digit Pickup Code
             </p>
-            <p className="mt-1 font-mono text-3xl font-extrabold tracking-[0.22em] text-[#102A1C] tabular-nums">
-              {claim.pickup_code}
+            <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tracking-[0.2em] text-[#102A1C] tabular-nums">
+              {claim.pickup_code || '------'}
             </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => copyCode(claim.pickup_code || '')}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-950/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#102A1C] hover:bg-[#DCFCE7] cursor-pointer"
+              >
+                {copied ? <Check className="h-3 w-3 text-[#15803D]" /> : <Copy className="h-3 w-3" />}
+                {copied ? 'Copied' : 'Copy Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => copyCode(qrPayload)}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-950/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#102A1C] hover:bg-[#DCFCE7] cursor-pointer"
+              >
+                Copy QR Token
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-950/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#102A1C] hover:bg-[#DCFCE7] cursor-pointer print:hidden"
+              >
+                <Printer className="h-3 w-3" /> Print
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={copyCode}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-950/15 bg-white px-3 py-2 text-xs font-semibold text-[#102A1C] hover:bg-[#DCFCE7] transition-colors cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[#15803D]" /> Copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" /> Copy
-              </>
-            )}
-          </button>
+
+          {qrDataUrl && (
+            <div className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-1.5">
+              <img src={qrDataUrl} alt={`QR Code for pickup ${claim.pickup_code}`} className="h-24 w-24" />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900/70 pt-1">
           {claim.status === 'collected' ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D]">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Verified & collected {claim.collected_at ? `at ${formatKolkataTime(claim.collected_at)}` : ''}
+              Verified &amp; collected {claim.collected_at ? `at ${formatKolkataTime(claim.collected_at)}` : ''}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5">
@@ -123,7 +152,7 @@ export default function PickupTicket({ claim, nowMs, onCancel }) {
                 <button
                   type="button"
                   onClick={() => onCancel(claim.id)}
-                  className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                  className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 cursor-pointer print:hidden"
                 >
                   Cancel
                 </button>

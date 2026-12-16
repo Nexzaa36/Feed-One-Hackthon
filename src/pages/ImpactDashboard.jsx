@@ -1,5 +1,5 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { Award, CheckCircle2, Flame, RefreshCw, Utensils, Users } from 'lucide-react';
+import { Award, CheckCircle2, Download, Flame, RefreshCw, Utensils, Users } from 'lucide-react';
 import { api } from '../services/api';
 import { useRescuePulse } from '../hooks/useRescuePulse';
 import DashboardStats from '../components/DashboardStats';
@@ -26,19 +26,34 @@ export default function ImpactDashboard() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => refresh()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-950/15 bg-white px-3.5 py-2 text-xs font-semibold text-[#102A1C] hover:bg-[#DCFCE7]/50 cursor-pointer"
-        >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={api.getImpactCsvUrl()}
+            download="feedone-impact-report.csv"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#102A1C] px-3.5 py-2 text-xs font-semibold text-[#BDF567] hover:bg-[#15803D] hover:text-white transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </a>
+          <button
+            type="button"
+            onClick={() => refresh()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-950/15 bg-white px-3.5 py-2 text-xs font-semibold text-[#102A1C] hover:bg-[#DCFCE7]/50 cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       <DashboardStats
         items={[
-          { label: 'Meals Collected', value: stats.meals_saved, icon: CheckCircle2, hint: 'Verified handoffs only' },
+          {
+            label: 'Meals Collected',
+            value: stats.meals_saved,
+            icon: CheckCircle2,
+            hint: `Est. ${(stats.meals_saved * 0.45).toFixed(1)} kg rescued (~0.45 kg/meal)`,
+          },
           { label: 'Completed Rescues', value: stats.completed_rescues, icon: Flame, hint: 'Pickup codes redeemed' },
           { label: 'Active Listings', value: stats.active_listings, icon: Utensils, hint: 'Available right now' },
           { label: 'Active Donors', value: stats.active_donors, icon: Users, hint: 'Participating kitchens' },

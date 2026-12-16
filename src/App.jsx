@@ -11,6 +11,8 @@ import MyReservations from './pages/MyReservations';
 import RescueIQDashboard from './pages/RescueIQDashboard';
 import PickupVerificationPage from './pages/PickupVerificationPage';
 import ImpactDashboard from './pages/ImpactDashboard';
+import NgoBulkRescuePage from './pages/NgoBulkRescuePage';
+import ConcurrencyLabPage from './pages/ConcurrencyLabPage';
 
 export default function App() {
   return (
@@ -30,6 +32,8 @@ export default function App() {
               <Route path="/rescueiq" element={<RescueIQDashboard />} />
               <Route path="/verify" element={<PickupVerificationPage />} />
               <Route path="/impact" element={<ImpactDashboard />} />
+              <Route path="/ngo-rescue" element={<NgoBulkRescuePage />} />
+              <Route path="/concurrency-lab" element={<ConcurrencyLabPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
@@ -47,6 +51,8 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-[#475569]">
                 <Link to="/rescueiq" className="hover:text-[#17251C]">RescueIQ</Link>
                 <Link to="/radar" className="hover:text-[#17251C]">Rescue Radar</Link>
+                <Link to="/ngo-rescue" className="hover:text-[#17251C]">NGO Bulk Rescue</Link>
+                <Link to="/concurrency-lab" className="hover:text-[#17251C]">Concurrency Lab</Link>
                 <Link to="/impact" className="hover:text-[#17251C]">Impact Wall</Link>
                 <Link to="/auth" className="hover:text-[#17251C]">Sign In</Link>
               </div>

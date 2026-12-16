@@ -6,6 +6,7 @@ import { requireRole } from '../middleware/role.middleware.js';
 const router = express.Router();
 
 router.get('/', dashboardController.getImpact);
+router.get('/export', dashboardController.exportCsv);
 router.get('/donor', requireAuth, requireRole('donor'), dashboardController.getDonorDashboard);
 
 export default router;

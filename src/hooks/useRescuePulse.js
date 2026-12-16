@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * Rescue Pulse: lightweight live polling hook that automatically refreshes
- * availability, stock, and dashboard metrics on an interval and exposes manual refresh.
+ * Rescue Pulse: subscribes to real-time Server-Sent Events (/api/events/stream)
+ * for instant updates across browser tabs, backed by lightweight interval polling.
  */
-export function useRescuePulse(fetcher, intervalMs = 8000, enabled = true) {
+export function useRescuePulse(fetcher, intervalMs = 12000, enabled = true) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [sseConnected, setSseConnected] = useState(false);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
 
@@ -34,8 +35,23 @@ export function useRescuePulse(fetcher, intervalMs = 8000, enabled = true) {
     const id = setInterval(() => {
       refresh({ silent: true });
     }, intervalMs);
-    return () => clearInterval(id);
+
+    let es = null;
+    if (typeof EventSource !== 'undefined') {
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      es = new EventSource(`${apiBase}/events/stream`, { withCredentials: true });
+      es.addEventListener('connected', () => setSseConnected(true));
+      es.addEventListener('rescue_update', () => {
+        refresh({ silent: true });
+      });
+      es.onerror = () => setSseConnected(false);
+    }
+
+    return () => {
+      clearInterval(id);
+      if (es) es.close();
+    };
   }, [enabled, intervalMs, refresh]);
 
-  return { data, loading, error, lastSyncedAt, refresh };
+  return { data, loading, error, lastSyncedAt, sseConnected, refresh };
 }

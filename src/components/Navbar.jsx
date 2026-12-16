@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
   Ticket,
+  Truck,
   Utensils,
   X,
 } from 'lucide-react';
@@ -71,8 +72,14 @@ export default function Navbar() {
           { to: '/verify', label: 'Verify', icon: KeyRound },
         ]
       : user?.role === 'claimer'
-        ? [{ to: '/reservations', label: 'Rescue Passport', icon: Ticket }]
-        : [{ to: '/ai-post', label: 'AI Post', icon: Sparkles }]),
+        ? [
+            { to: '/reservations', label: 'Rescue Passport', icon: Ticket },
+            { to: '/ngo-rescue', label: 'NGO Bulk', icon: Truck },
+          ]
+        : [
+            { to: '/ai-post', label: 'AI Post', icon: Sparkles },
+            { to: '/ngo-rescue', label: 'NGO Bulk', icon: Truck },
+          ]),
     { to: '/impact', label: 'Impact Wall', icon: BarChart3 },
   ];
 

@@ -11,6 +11,7 @@ export default function PickupVerificationPage() {
 
   const [selectedListingId, setSelectedListingId] = useState('');
   const [pickupCode, setPickupCode] = useState('');
+  const [qrClaimId, setQrClaimId] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
@@ -42,24 +43,36 @@ export default function PickupVerificationPage() {
       .map((c) => ({ ...c, listing_food: l.food_name, listing_id: l.id }))
   );
 
+  const handleCodeOrQrInput = (rawVal) => {
+    const qrMatch = String(rawVal).match(/FEEDONE\|claim:([a-f0-9]{24})\|code:(\d{6})/i);
+    if (qrMatch) {
+      setQrClaimId(qrMatch[1]);
+      setPickupCode(qrMatch[2]);
+      return;
+    }
+    setQrClaimId('');
+    setPickupCode(String(rawVal).replace(/\D/g, '').slice(0, 6));
+  };
+
   const handleVerify = async (e) => {
     e.preventDefault();
     setFeedback(null);
-    if (!activeBatchId) {
+    if (!qrClaimId && !activeBatchId) {
       setFeedback({ type: 'error', text: 'No food batch selected.' });
       return;
     }
     setVerifying(true);
     try {
-      const res = await api.verifyClaim({
-        listing_id: activeBatchId,
-        pickup_code: pickupCode.trim(),
-      });
+      const payload = qrClaimId
+        ? { claim_id: qrClaimId, pickup_code: pickupCode.trim() }
+        : { listing_id: activeBatchId, pickup_code: pickupCode.trim() };
+      const res = await api.verifyClaim(payload);
       setFeedback({
         type: 'success',
         text: `Verified ${res.claim.quantity} portion(s) of ${res.claim.food_name}. Impact Wall updated!`,
       });
       setPickupCode('');
+      setQrClaimId('');
       await refresh({ silent: true });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
@@ -123,20 +136,22 @@ export default function PickupVerificationPage() {
 
             <div>
               <label htmlFor="pv-code" className="block text-xs font-semibold text-[#17251C] mb-1">
-                6-Digit Pickup Code
+                6-Digit Pickup Code or Scanned QR Token
               </label>
               <input
                 id="pv-code"
                 type="text"
-                inputMode="numeric"
-                pattern="\d{6}"
-                maxLength={6}
                 required
                 value={pickupCode}
-                onChange={(e) => setPickupCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="482910"
+                onChange={(e) => handleCodeOrQrInput(e.target.value)}
+                placeholder="482910 or paste QR token"
                 className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF5] px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.25em]"
               />
+              {qrClaimId && (
+                <p className="mt-1 text-[11px] font-semibold text-[#15803D]">
+                  QR token decoded — scoped directly to reservation.
+                </p>
+              )}
             </div>
 
             {feedback && (
