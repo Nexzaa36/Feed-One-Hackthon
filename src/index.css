@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+  --color-emerald-primary: #15803D;
+  --color-forest-dark: #102A1C;
+  --color-forest-elevated: #1C3627;
+  --color-electric-lime: #BDF567;
+  --color-cream-bg: #F8FAF5;
+  --color-surface-low: #EFF1EC;
+  --color-mint-soft: #DCFCE7;
+  --color-amber-urgency: #F59E0B;
+  --color-red-critical: #EF4444;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F8FAF5;
+    color: #17251C;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  input, select, textarea {
+    font: inherit;
+    font-size: max(1rem, 1em);
+  }
+
+  :focus-visible {
+    outline: 2px solid #15803D;
+    outline-offset: 2px;
+  }
+
+  input:user-invalid,
+  select:user-invalid,
+  textarea:user-invalid {
+    border-color: #DC2626;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: min(94vw, 34rem);
+  width: 100%;
+}
+
+dialog::backdrop {
+  background: rgba(16, 42, 28, 0.56);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide {
+  animation: fadeSlideUp 220ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-slide {
+    animation: none;
+  }
+}

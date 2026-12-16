@@ -1,0 +1,26 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+export const env = {
+  port: Number(process.env.PORT) || 5000,
+  nodeEnv: process.env.NODE_ENV || 'development',
+  mongodbUri: (process.env.MONGODB_URI || '').trim(),
+  mongodbDbName: (process.env.MONGODB_DB_NAME || 'secondserve').trim(),
+  jwtSecret: (process.env.JWT_SECRET || 'dev-only-jwt-secret-override-in-production').trim(),
+  jwtExpiresIn: (process.env.JWT_EXPIRES_IN || '1d').trim(),
+  clientUrl: (process.env.CLIENT_URL || process.env.CORS_ORIGIN || 'http://localhost:5173').trim(),
+  aiProvider: (process.env.AI_PROVIDER || 'gemini').trim().toLowerCase(),
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  geminiModel: (process.env.GEMINI_MODEL || '').trim(),
+  ollamaBaseUrl: (process.env.OLLAMA_BASE_URL || '').trim(),
+  ollamaModel: (process.env.OLLAMA_MODEL || '').trim(),
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 8000,
+  aiFallbackEnabled: process.env.AI_FALLBACK_ENABLED !== 'false',
+  enableDemoSeed: false,
+  pickupHoldMinutes: Math.max(5, Number(process.env.PICKUP_HOLD_MINUTES) || 20),
+  rescueRelayIntervalMs: Math.max(5000, Number(process.env.RESCUE_RELAY_INTERVAL_MS) || 30000),
+};
