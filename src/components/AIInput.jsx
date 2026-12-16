@@ -84,7 +84,7 @@ export default function AIInput({ onPublished }) {
         missing_fields: d.missing_fields || res.missing_fields || [],
         clarification_questions: questions,
       });
-      setForm({
+      setForm((prev) => ({
         food_name: d.food_name || '',
         quantity: d.quantity ? String(d.quantity) : '',
         diet_type: d.diet_type || '',
@@ -92,9 +92,12 @@ export default function AIInput({ onPublished }) {
         expiry: d.expiry ? toLocalDateTimeInput(d.expiry) : '',
         allergens: Array.isArray(d.possible_allergens) ? d.possible_allergens : [],
         allergen_status: d.allergen_status || 'unknown',
-        notes: '',
+        notes: prev.notes || '',
+        pickup_instructions: prev.pickup_instructions || '',
+        storage_handling_notes: prev.storage_handling_notes || '',
+        images: Array.isArray(prev.images) ? prev.images : [],
         confirmed: false,
-      });
+      }));
       setShowForm(true);
     } catch (err) {
       setError(sanitizeUiAiMessage(err.message));
@@ -106,11 +109,11 @@ export default function AIInput({ onPublished }) {
   const handleManualEntry = () => {
     setError('');
     setExtractionMeta({
-      source: 'manual',
+      source: 'Manual',
       warning: 'Manual entry mode — fill in all required fields and confirm before publishing.',
       missing_fields: ['food_name', 'quantity', 'diet_type', 'location', 'expiry'],
     });
-    setForm({
+    setForm((prev) => ({
       food_name: '',
       quantity: '',
       diet_type: 'veg',
@@ -119,8 +122,11 @@ export default function AIInput({ onPublished }) {
       allergens: [],
       allergen_status: 'unknown',
       notes: '',
+      pickup_instructions: '',
+      storage_handling_notes: '',
+      images: Array.isArray(prev.images) ? prev.images : [],
       confirmed: false,
-    });
+    }));
     setShowForm(true);
   };
 
@@ -161,25 +167,40 @@ export default function AIInput({ onPublished }) {
 
     setPublishing(true);
     try {
+      const normalizedSource =
+        extractionMeta?.source && extractionMeta.source !== 'manual' ? extractionMeta.source : 'Manual';
       const res = await api.createListing({
-        food_name: form.food_name.trim(),
+        food_name: (form.food_name || '').trim(),
         quantity: Number.parseInt(form.quantity, 10),
         diet_type: form.diet_type,
-        location: form.location.trim(),
+        location: (form.location || '').trim(),
         expiry: expiryDate.toISOString(),
-        allergens: form.allergens,
-        allergen_status: form.allergen_status,
-        notes: form.notes.trim() || null,
-        pickup_instructions: form.pickup_instructions.trim() || '',
-        storage_handling_notes: form.storage_handling_notes.trim() || '',
-        ai_source: extractionMeta?.source || 'manual_entry',
+        allergens: Array.isArray(form.allergens) ? form.allergens : [],
+        allergen_status: form.allergen_status || 'unknown',
+        notes: (form.notes || '').trim() || null,
+        pickup_instructions: (form.pickup_instructions || '').trim(),
+        storage_handling_notes: (form.storage_handling_notes || '').trim(),
+        ai_source: normalizedSource,
         images: form.images,
         confirmed: true,
       });
       setMessage('');
       setShowForm(false);
       setExtractionMeta(null);
-      setForm((prev) => ({ ...prev, images: [], confirmed: false }));
+      setForm({
+        food_name: '',
+        quantity: '',
+        diet_type: '',
+        location: '',
+        expiry: '',
+        allergens: [],
+        allergen_status: 'unknown',
+        notes: '',
+        pickup_instructions: '',
+        storage_handling_notes: '',
+        images: [],
+        confirmed: false,
+      });
       if (onPublished) onPublished(res.listing);
     } catch (err) {
       setError(err.message);
