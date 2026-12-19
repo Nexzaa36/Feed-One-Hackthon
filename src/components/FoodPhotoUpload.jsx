@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Camera, ImagePlus, Loader2, RefreshCw, ShieldAlert, Trash2, UploadCloud } from 'lucide-react';
 import { api } from '../services/api';
+import { api, getAssetUrl } from '../services/api';
 
 const MAX_IMAGES = 3;
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
@@ -197,7 +198,7 @@ export default function FoodPhotoUpload({ images = [], onChange }) {
             >
               <div className="relative aspect-[4/3] w-full bg-[#EFF1EC]">
                 <img
-                  src={img.imageUrl || img.image_url}
+                  src={getAssetUrl(img.imageUrl || img.image_url)}
                   alt={`Donor food preview ${idx + 1}`}
                   className="h-full w-full object-cover"
                 />

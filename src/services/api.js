@@ -1,6 +1,36 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+// const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+
+const API_ORIGIN = new URL(API_BASE, window.location.origin).origin;
+
+// Resolve food image URLs from the backend.
+export function getAssetUrl(imageUrl) {
+  if (!imageUrl) return '';
+
+  // Preserve external image URLs, including Cloudinary.
+  if (/^https?:\/\//i.test(imageUrl)) {
+    try {
+      const url = new URL(imageUrl);
+
+      // Old uploaded-image URLs may incorrectly point to Vercel.
+      if (
+        url.pathname.startsWith('/uploads/') &&
+        url.hostname === window.location.hostname
+      ) {
+        return `${API_ORIGIN}${url.pathname}${url.search}`;
+      }
+
+      return imageUrl;
+    } catch {
+      return imageUrl;
+    }
+  }
+
+  // Resolve relative upload paths against the backend.
+  return `${API_ORIGIN}/${imageUrl.replace(/^\/+/, '')}`;
+}
 
 const client = axios.create({
   baseURL: API_BASE,
